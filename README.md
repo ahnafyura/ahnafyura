@@ -54,7 +54,7 @@
 ---
 
 ![](https://github-readme-stats.vercel.app/api?username=ahnafyura&theme=dark&hide_border=false&include_all_commits=false&count_private=true&v=2)
-![](https://github-readme-streak-stats.herokuapp.com/?user=ahnafyura&theme=dark&hide_border=false&v=2)
+![](https://github-readme-streak-stats.herokuapp.com/?user=ahnafyura&theme=dark&hide_border=false&v=3)
 
 ## GitHub Trophies
 ![](https://github-trophies.vercel.app/?username=ahnafyura&theme=darkhub&no-frame=false&no-bg=false&margin-w=4&v=2)
