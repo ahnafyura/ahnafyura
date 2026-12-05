@@ -83,9 +83,6 @@
       <img src="img/vid2.gif" alt="GRAFANA CLI Interface" width="100%" style="border-radius: 5px;">
     </td>
   </tr>
-</table>
-
-<table width="100%">
   <tr>
     <td width="50%" align="center" valign="top">
       <h3>NAO Humanoid in Webots</h3>
