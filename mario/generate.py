@@ -5,7 +5,7 @@ Pemakaian: GITHUB_TOKEN=... python generate.py --user NAMA --out dist
            python generate.py --data kalender.json --out dist   (uji lokal)
 Karakter dan semua pixel art digambar sendiri di berkas ini.
 """
-import argparse, json, os, random, urllib.request
+import argparse, json, math, os, random, urllib.request
 
 QUERY = """query($u:String!){user(login:$u){contributionsCollection{contributionCalendar{
 totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}}}"""
@@ -19,6 +19,7 @@ T = 26.0                      # detik per putaran
 RUN_END, SLIDE_END, WALK_END = 0.86, 0.895, 0.935
 FLAG_X, CASTLE_X = 874, 897
 JUMP_W, JUMP_H = 78, 62       # lebar dan tinggi lompatan
+LEAP = 0.035                  # lama lompatan ke tiang
 SCALE = 2                     # ukuran satu piksel sprite
 START_X = -40
 
@@ -162,6 +163,8 @@ def fetch(user):
 
 
 def parse(payload):
+    if payload.get("errors") or not payload.get("data", {}).get("user"):
+        raise SystemExit(f"GraphQL gagal: {payload.get('errors')}")
     cal = payload["data"]["user"]["contributionsCollection"]["contributionCalendar"]
     weeks = []
     for w in cal["weeks"][-53:]:
@@ -284,8 +287,9 @@ def render(user, total, weeks, th):
         c, t = centers[n], hit_t[n]
         o.append(f'<g opacity="0"><rect x="{c-CELL/2-1}" y="{GY-1}" width="{CELL+2}" height="{7*PITCH-1}" rx="3" fill="#fff"/>'
                  f'{anim("opacity", [(0, 0), (t, 0), (t+.004, .75), (t+.025, 0)])}</g>')
-        spin = (f'<g transform="translate(12 0)"><g>{"<g transform=\"translate(-12 0)\">" + sprite(coin, 3) + "</g>"}'
-                f'<animateTransform attributeName="transform" type="scale" values="1 1;.15 1;1 1" dur=".42s" repeatCount="indefinite"/></g></g>')
+        face = '<g transform="translate(-12 0)">' + sprite(coin, 3) + '</g>'
+        spin = ('<g transform="translate(12 0)"><g>' + face + '<animateTransform attributeName="transform" type="scale" '
+                'values="1 1;.15 1;1 1" dur=".42s" repeatCount="indefinite"/></g></g>')
         o.append(f'<g opacity="0"><g>{spin}{anim("", [(0, f"{c-12:.0f} {GY}"), (t, f"{c-12:.0f} {GY}"), (t+.022, f"{c-12:.0f} {GY-26}"), (t+.045, f"{c-12:.0f} {GY-16}")], "transform")}</g>{show([(t, t+.048)])}</g>')
         label = text(f"+{sums[ji]}", 0, 0, 2, p["pop"], "middle", shadow=th == "dark")
         lx = c + 34
@@ -304,10 +308,10 @@ def render(user, total, weeks, th):
     pipes = [n for n in (1, 4) if n < len(jumps)]
     for n in pipes:
         c = centers[n]
-        o.append(f'<g><rect x="{c-13}" y="{GROUND-20}" width="26" height="20" fill="#2f9e44"/>'
-                 f'<rect x="{c-16}" y="{GROUND-28}" width="32" height="10" fill="#37b24d"/>'
-                 f'<rect x="{c-10}" y="{GROUND-28}" width="5" height="28" fill="#8ce99a"/>'
-                 f'<rect x="{c+8}" y="{GROUND-28}" width="4" height="28" fill="#1b6b2c"/></g>')
+        o.append(f'<g><rect x="{c-11}" y="{GROUND-16}" width="22" height="16" fill="#2f9e44"/>'
+                 f'<rect x="{c-14}" y="{GROUND-24}" width="28" height="9" fill="#37b24d"/>'
+                 f'<rect x="{c-8}" y="{GROUND-24}" width="4" height="24" fill="#8ce99a"/>'
+                 f'<rect x="{c+6}" y="{GROUND-24}" width="4" height="24" fill="#1b6b2c"/></g>')
 
     # musuh kecil, terinjak saat mendarat
     stomps = [n for n in (0, 2, 3, 5, 6) if n < len(jumps)]
@@ -316,7 +320,7 @@ def render(user, total, weeks, th):
         if land > FLAG_X - 60:
             continue
         t = t_at(land)
-        x0, y = land + 20, GROUND - 32
+        x0, y = land - 2, GROUND - 32
         walk = (f'<g>{sprite(CRIT1)}<animate attributeName="opacity" values="1;0" keyTimes="0;.5" calcMode="discrete" dur=".4s" repeatCount="indefinite"/></g>'
                 f'<g opacity="0">{sprite(CRIT2)}<animate attributeName="opacity" values="0;1" keyTimes="0;.5" calcMode="discrete" dur=".4s" repeatCount="indefinite"/></g>')
         o.append(f'<g opacity="1"><g>{walk}{anim("", [(0, f"{x0:.0f} {y}"), (max(t-.09, 0), f"{x0:.0f} {y}"), (t, f"{land-16:.0f} {y}")], "transform")}</g>{show([(0, t)])}</g>')
@@ -345,7 +349,7 @@ def render(user, total, weeks, th):
     path, air = [], []
     for c in centers:
         air.append((t_at(c - JUMP_W / 2), t_at(c + JUMP_W / 2)))
-    samples = sorted(set([i / 400 * RUN_END for i in range(401)] + [t for a in air for t in a] + hit_t))
+    samples = sorted(set([i / 400 * RUN_END for i in range(401)] + [RUN_END - LEAP] + [t for a in air for t in a] + hit_t))
     base = GROUND - 16 * SCALE
     for t in samples:
         x, h = x_at(t), 0
@@ -353,11 +357,14 @@ def render(user, total, weeks, th):
             u = (x - c) / (JUMP_W / 2)
             if abs(u) < 1:
                 h = JUMP_H * (1 - u * u)
+        u = (t - (RUN_END - LEAP)) / LEAP
+        if u > 0:                 # lompatan menuju tiang bendera
+            h = max(h, 70 * math.sin(u * math.pi / 2))
+            x += 8 * u
         path.append((t, f"{x-16:.1f} {base-h:.1f}"))
     # lompat ke tiang, meluncur turun, jalan ke pintu
-    path[-1] = (RUN_END, f"{FLAG_X-28} {base-70}")
     path += [(SLIDE_END, f"{FLAG_X-28} {base}"), (WALK_END, f"{CASTLE_X+14} {base}"), (1, f"{CASTLE_X+14} {base}")]
-    near_flag = (RUN_END - .018, SLIDE_END)
+    near_flag = (RUN_END - LEAP, SLIDE_END)
     jump_iv = sorted(air + [near_flag])
     run_iv, cur = [], 0
     for a, b in jump_iv:
