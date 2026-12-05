@@ -15,11 +15,12 @@ MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 W, H = 960, 320
 GX, GY, PITCH, CELL = 45, 82, 15, 12
 GROUND = 280
-T = 26.0                      # detik per putaran
-RUN_END, SLIDE_END, WALK_END = 0.86, 0.895, 0.935
+T = 17.0                      # detik per putaran
+RUN_END, SLIDE_END, WALK_END = 0.84, 0.875, 0.915
 FLAG_X, CASTLE_X = 874, 897
 JUMP_W, JUMP_H = 78, 62       # lebar dan tinggi lompatan
-LEAP = 0.035                  # lama lompatan ke tiang
+LEAP = 0.04                   # lama lompatan ke tiang
+BOUNCE_H = 34                 # tinggi pantulan setelah menginjak musuh
 SCALE = 2                     # ukuran satu piksel sprite
 START_X = -40
 
@@ -36,7 +37,7 @@ THEMES = {
 
 # ---------------- pixel art ----------------
 PAL = {"R": "#e5352b", "r": "#a81f19", "S": "#ffc79a", "B": "#6b3a16", "K": "#1b1210", "U": "#2457d6",
-       "u": "#173a96", "Y": "#ffd43b", "W": "#ffffff", "T": "#b5651d", "t": "#7a3f0e", "F": "#f2d5a8"}
+       "u": "#173a96", "Y": "#ffd43b", "W": "#ffffff", "G": "#2fbf4a", "g": "#157a2c", "O": "#ff9f1c", "T": "#b5651d", "t": "#7a3f0e", "F": "#f2d5a8"}
 HEAD = ["....RRRRRR......", "...RRRRRRRRRR...", "...BBBSSSKS.....", "..BSBSSSSKSSS...",
         "..BSBBSSSSKSSS..", "..BBSSSSSKKKK...", "....SSSSSSSS...."]
 RUN1 = HEAD + ["...RRURRR.......", "..RRRURRURRR....", ".RRRRUUUURRRR...", ".SSRUYUUYURSS...",
@@ -56,6 +57,14 @@ CRIT1 = ["......TTTT......", "....TTTTTTTT....", "...TTTTTTTTTT...", "..TKKTTTTT
 CRIT2 = CRIT1[:11] + [r[::-1] for r in CRIT1[11:]]
 FLAT = ["................"] * 11 + ["...TTTTTTTTTT...", ".TTKKWTTTTWKKTT.", "TTTTTTTTTTTTTTTT",
                                      "..FFFFFFFFFFFF..", ".KKKKK....KKKKK."]
+TURT1 = ["................", "................", ".........GGG....", "........GYYYG...", "........YKYYY...",
+         "........YKYYY...", "....GGG.YYYYY...", "..GGgggG.YYY....", ".GgGGgGGgYY.....", ".GGgGGgGGYY.....",
+         "GgGGgGGgGGY.....", "GGgggGgggGY.....", "WWWWWWWWWWWY....", ".YYYYYYYYYY.....", "..OO....OO......", ".OOO....OOO....."]
+TURT2 = TURT1[:14] + ["....OO..OO......", "....OOO.OOO....."]
+SHELL = ["................"] * 8 + [".....GGGGG......", "...GGgGGGgGG....", "..GgGGgGgGGgG...", "..GGgggGgggGG...",
+                                    ".GgGGGgGgGGGgG..", ".WWWWWWWWWWWWW..", "..YYYYYYYYYYY...", "................"]
+PLANT = ["..RRRRRR..", ".RWRRRRWR.", "RRRRWRRRRR", "RWRRRRRRWR", "WKWKWKWKWK", ".KKKKKKKK.", "WKWKWKWKWK",
+         "RRRRRRRRRR", "....GG....", "GG..GG..GG", ".GG.GG.GG.", "..GGGGGG..", "....GG...."]
 FONT = {
  "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
  "2": "01110 10001 00001 00110 01000 10000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
@@ -207,6 +216,39 @@ def month_labels(weeks):
     return [(i, m) for i, m in starts if i < len(weeks) - 2]
 
 
+def plan(centers):
+    """(lompatan, posisi injakan, posisi pipa). Lompatan = (x_awal, x_akhir, tinggi)."""
+    limit = FLAG_X - 74                       # sebelum ancang-ancang ke tiang
+    hops = [(c - JUMP_W / 2, c + JUMP_W / 2, JUMP_H) for c in centers]
+    lands = [c + JUMP_W / 2 for c in centers if c + JUMP_W / 2 <= limit]
+
+    def fill(start, end):                     # rantai pantulan di ruang kosong
+        n = int((end - start) // 44)
+        if n:
+            step = min((end - start) / n, 58)
+            for k_ in range(n):
+                a = start + k_ * step
+                hops.append((a, a + step, BOUNCE_H))
+                lands.append(a + step)
+
+    takeoffs = [c - JUMP_W / 2 for c in centers] + [limit + 4]
+    fill(40, takeoffs[0] - 4)
+    for c, nxt in zip(centers, takeoffs[1:]):
+        fill(c + JUMP_W / 2, min(nxt - 4, limit))
+    pipes = [centers[n] for n in (1, 3, 5) if n < len(centers)]
+    return sorted(hops), sorted(lands), pipes
+
+
+def merge(intervals):
+    out = []
+    for a, b in sorted(intervals):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
 # ---------------- gambar ----------------
 def render(user, total, weeks, th):
     p = THEMES[th]
@@ -307,28 +349,31 @@ def render(user, total, weeks, th):
             o.append(f'<rect x="{x}" y="{y}" width="30" height="9" fill="{p["brick"]}"/><rect x="{x}" y="{y}" width="30" height="2" fill="{p["brick2"]}"/>')
     o.append(f'<rect x="0" y="{GROUND}" width="{W}" height="8" fill="{p["grass"]}"/><rect x="0" y="{GROUND}" width="{W}" height="3" fill="{p["grass2"]}"/>')
 
-    # pipa di bawah sebagian lompatan
-    pipes = [n for n in (1, 4) if n < len(jumps)]
-    for n in pipes:
-        c = centers[n]
+    hops, lands, pipes = plan(centers)
+
+    # tanaman pemangsa di dalam pipa, bersembunyi saat tokoh lewat
+    up, down = GROUND - 48, GROUND - 22
+    for c in pipes:
+        a, b = max(t_at(c - 104), 0.001), t_at(c + 52)
+        frames = [(0, f"{c-10} {up}"), (a, f"{c-10} {up}"), (a + .025, f"{c-10} {down}"),
+                  (b, f"{c-10} {down}"), (b + .035, f"{c-10} {up}")]
+        o.append(f'<g><g>{sprite(PLANT)}</g>{anim("", frames, "transform")}</g>')
         o.append(f'<g><rect x="{c-11}" y="{GROUND-16}" width="22" height="16" fill="#2f9e44"/>'
                  f'<rect x="{c-14}" y="{GROUND-24}" width="28" height="9" fill="#37b24d"/>'
                  f'<rect x="{c-8}" y="{GROUND-24}" width="4" height="24" fill="#8ce99a"/>'
                  f'<rect x="{c+6}" y="{GROUND-24}" width="4" height="24" fill="#1b6b2c"/></g>')
 
-    # musuh kecil, terinjak saat mendarat
-    stomps = [n for n in (0, 2, 3, 5, 6) if n < len(jumps)]
-    for n in stomps:
-        land = centers[n] + JUMP_W / 2
-        if land > FLAG_X - 60:
-            continue
+    # jamur dan kura-kura bergantian, terinjak saat tokoh mendarat
+    kinds = [(CRIT1, CRIT2, FLAT), (TURT1, TURT2, SHELL)]
+    for n, land in enumerate(lands):
+        first, second, flat = kinds[n % 2]
         t = t_at(land)
-        x0, y = land - 2, GROUND - 32
-        walk = (f'<g>{sprite(CRIT1)}<animate attributeName="opacity" values="1;0" keyTimes="0;.5" calcMode="discrete" dur=".4s" repeatCount="indefinite"/></g>'
-                f'<g opacity="0">{sprite(CRIT2)}<animate attributeName="opacity" values="0;1" keyTimes="0;.5" calcMode="discrete" dur=".4s" repeatCount="indefinite"/></g>')
+        x0, y = land - 6, GROUND - 32
+        walk = (f'<g>{sprite(first)}<animate attributeName="opacity" values="1;0" keyTimes="0;.5" calcMode="discrete" dur=".3s" repeatCount="indefinite"/></g>'
+                f'<g opacity="0">{sprite(second)}<animate attributeName="opacity" values="0;1" keyTimes="0;.5" calcMode="discrete" dur=".3s" repeatCount="indefinite"/></g>')
         o.append(f'<g opacity="1"><g>{walk}{anim("", [(0, f"{x0:.0f} {y}"), (max(t-.09, 0), f"{x0:.0f} {y}"), (t, f"{land-16:.0f} {y}")], "transform")}</g>{show([(0, t)])}</g>')
-        o.append(f'<g opacity="0" transform="translate({land-16:.0f} {y})">{sprite(FLAT)}{show([(t, t+.05)])}</g>')
-        o.append(f'<g opacity="0">{text("+100", land, GROUND-52, 1, "#fff", "middle")}{show([(t, t+.045)])}</g>')
+        o.append(f'<g opacity="0" transform="translate({land-16:.0f} {y})">{sprite(flat)}{show([(t, t+.05)])}</g>')
+        o.append(f'<g opacity="0">{text("+100", land, GROUND-50-(n % 2)*9, 1, "#fff", "middle")}{show([(t, t+.04)])}</g>')
 
     # tiang bendera dan kastel
     top = GY - 4
@@ -349,17 +394,17 @@ def render(user, total, weeks, th):
     o.append("".join(castle))
 
     # lintasan tokoh
-    path, air = [], []
-    for c in centers:
-        air.append((t_at(c - JUMP_W / 2), t_at(c + JUMP_W / 2)))
-    samples = sorted(set([i / 400 * RUN_END for i in range(401)] + [RUN_END - LEAP] + [t for a in air for t in a] + hit_t))
+    path = []
+    air = [(t_at(a), t_at(b)) for a, b, _ in hops]
+    samples = sorted(set([i / 400 * RUN_END for i in range(401)] + [RUN_END - LEAP]
+                         + [t for a in air for t in a] + [(a + b) / 2 for a, b in air] + hit_t))
     base = GROUND - 16 * SCALE
     for t in samples:
         x, h = x_at(t), 0
-        for c in centers:
-            u = (x - c) / (JUMP_W / 2)
-            if abs(u) < 1:
-                h = JUMP_H * (1 - u * u)
+        for a, b, top_h in hops:
+            u = (x - a) / (b - a)
+            if 0 < u < 1:
+                h = max(h, top_h * 4 * u * (1 - u))
         u = (t - (RUN_END - LEAP)) / LEAP
         if u > 0:                 # lompatan menuju tiang bendera
             h = max(h, 70 * math.sin(u * math.pi / 2))
@@ -368,7 +413,7 @@ def render(user, total, weeks, th):
     # lompat ke tiang, meluncur turun, jalan ke pintu
     path += [(SLIDE_END, f"{FLAG_X-28} {base}"), (WALK_END, f"{CASTLE_X+14} {base}"), (1, f"{CASTLE_X+14} {base}")]
     near_flag = (RUN_END - LEAP, SLIDE_END)
-    jump_iv = sorted(air + [near_flag])
+    jump_iv = merge(air + [near_flag])
     run_iv, cur = [], 0
     for a, b in jump_iv:
         if a > cur:
@@ -380,7 +425,7 @@ def render(user, total, weeks, th):
     for n, f in enumerate([RUN1, RUN2, RUN3, RUN2]):
         vals = ";".join("1" if m == n else "0" for m in range(4))
         frames += (f'<g opacity="0">{sprite(f)}<animate attributeName="opacity" values="{vals}" keyTimes="0;.25;.5;.75" '
-                   f'calcMode="discrete" dur=".32s" repeatCount="indefinite"/></g>')
+                   f'calcMode="discrete" dur=".24s" repeatCount="indefinite"/></g>')
     hero = f'<g opacity="0">{frames}{show(run_iv)}</g><g opacity="0">{sprite(JUMP)}{show(jump_iv)}</g>'
     o.append(f'<g>{hero}{anim("", path, "transform")}</g>')
 
