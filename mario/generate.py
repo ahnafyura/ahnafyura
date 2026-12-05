@@ -198,6 +198,15 @@ def pick_jumps(sums):
     return jumps
 
 
+def month_labels(weeks):
+    """(kolom, bulan) untuk tiap awal bulan. Bulan terpotong di tepi kiri dilewati."""
+    months = [int(w[0][0][5:7]) for w in weeks]
+    starts = [(i, m) for i, m in enumerate(months) if i == 0 or m != months[i - 1]]
+    if len(starts) > 1 and starts[1][0] < 3:
+        starts = starts[1:]
+    return [(i, m) for i, m in starts if i < len(weeks) - 2]
+
+
 # ---------------- gambar ----------------
 def render(user, total, weeks, th):
     p = THEMES[th]
@@ -252,14 +261,8 @@ def render(user, total, weeks, th):
     o.append(f'<rect x="{GX-9}" y="{GY-18}" width="{53*PITCH+15}" height="{7*PITCH+23}" rx="8" fill="{p["panel"]}"/>')
 
     # label bulan
-    prev, last_x = None, -99
-    for i, w in enumerate(weeks):
-        m = w[0][0][5:7]
-        x = GX + i * PITCH
-        if m != prev and x - last_x >= 40 and i < len(weeks) - 2:
-            o.append(text(MONTHS[int(m) - 1], x, GY - 13, 1, p["dim"], shadow=False))
-            last_x = x
-        prev = m
+    for i, month in month_labels(weeks):
+        o.append(text(MONTHS[month - 1], GX + i * PITCH, GY - 13, 1, p["dim"], shadow=False))
 
     # grafik kontribusi sebagai blok
     for i, w in enumerate(weeks):
