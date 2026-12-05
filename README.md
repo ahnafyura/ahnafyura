@@ -111,9 +111,9 @@
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ahnafyura/ahnafyura/output/github-contribution-grid-snake-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ahnafyura/ahnafyura/output/github-contribution-grid-snake.svg">
-    <img alt="github contribution grid snake animation" src="https://raw.githubusercontent.com/ahnafyura/ahnafyura/output/github-contribution-grid-snake.svg" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ahnafyura/ahnafyura/mario-output/mario-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ahnafyura/ahnafyura/mario-output/mario-light.svg">
+    <img alt="Contribution graph as a platformer level" src="https://raw.githubusercontent.com/ahnafyura/ahnafyura/mario-output/mario-dark.svg" width="100%" />
   </picture>
 </div>
 
